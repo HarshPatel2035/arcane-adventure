@@ -3,7 +3,8 @@ from arcane_adventure import AdventureGame
 
 def test_adventure_run():
     """Action-driven full route reaches victory through all five stages and boss phases."""
-    # Play through using only game actions; refill health for a stress run, not a difficulty verdict.
+    # Play through using only game actions; refill wizard and tree health so this checks
+    # route progression on Hard mode, not whether a scripted player can survive it.
     a = AdventureGame(seed=12, companion="owl")
     a.reset()
     seen = set()
@@ -32,6 +33,7 @@ def test_adventure_run():
             break
         assert a.state != "gameover", (a.stage, a.elapsed, a.tree_health)
         a.health = 100
+        a.tree_health = 100
         if a.stage == 3:
             portal = next((p for p in a.portals if p.progress < 1), None)
             if portal:

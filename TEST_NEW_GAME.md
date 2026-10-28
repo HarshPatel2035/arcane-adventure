@@ -32,9 +32,8 @@ companion at camp; press Space. Start with motion spells OFF.
    protected boss first. Then counter a pink shot into its mirror shield and attack in
    the 4-second opening. Below half health, enter the green lane before the storm hits.
    Defeat it to reach victory. R restarts; Return to camp lets you change your build.
-8. **Companions/unlocks:** compare Owl mana collection, Dragon hit blocking and Spirit
-   target marks/4-second combos. After victory, equip Gold at camp. After three guardian
-   defeats, check Rose. Quit/relaunch and verify unlocks remain.
+8. **Companions:** compare Owl mana collection, Dragon hit blocking and Spirit
+   target marks/4-second combos.
 9. **Optional motions:** pause with P, enable motion with O, then resume. Sweep an open
    palm for Wind Slash; make a circle with a peace sign for Rune Ward; hold a steady
    fist for 1.3 seconds for Charged Ward. Check mana use and cooldowns. Z/X/V provide
@@ -43,12 +42,7 @@ companion at camp; press Space. Start with motion spells OFF.
     objects should freeze, then resume cleanly. Try Endless from camp and verify another
     guardian appears after defeat and upgrade selection.
 
-11. **Calibration and difficulty:** at camp press C and sweep an open palm across your
-    comfortable range for 4 seconds. Start a run: reaching your comfortable edge
-    should move the wizard to the arena wall. Press F to try Easy and Hard; Hard
-    hits should hurt more and enemies should arrive faster. Relaunch and check
-    both settings are remembered.
-12. **Top scores:** finish two runs. The end screen should list the top runs and show
+11. **Top scores:** finish two runs. The end screen should list the top runs and show
     "New high score!" only when you beat the best saved score.
 
 Quick guardian check:

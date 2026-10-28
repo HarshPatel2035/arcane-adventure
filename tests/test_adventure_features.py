@@ -4,6 +4,7 @@ import math, tempfile
 from types import SimpleNamespace as NS
 import pygame
 from arcane_adventure import (
+    HARD,
     AdventureGame,
     AdventureView,
     apply_input,
@@ -124,7 +125,7 @@ def test_adventure_features():
     a.spawn_timer = 999
     a.enemies = [b.Enemy(435, 432, 0)]
     a.update(0.1)
-    assert a.tree_health == 88
+    assert a.tree_health == 100 - round(12 * HARD["damage"])
     a.tree_health = 12
     a.enemies = [b.Enemy(435, 432, 0)]
     a.update(0.1)
@@ -168,14 +169,15 @@ def test_adventure_features():
     a.player.x = 700
     a.storm_strike_at = a.elapsed
     a.update(0.1)
-    assert a.health == 82
+    storm_hit = round(18 * HARD["damage"])
+    assert a.health == 100 - storm_hit
     a.safe_x = 150
     a.player.x = 150
     a.storm_strike_at = a.elapsed
     a.update(0.1)
-    assert a.health == 82
+    assert a.health == 100 - storm_hit
     a.damage_boss(99)
-    assert a.state == "victory" and a.profile["wins"] == 1 and "gold" in a.unlocked_skins()
+    assert a.state == "victory" and a.profile["wins"] == 1
     # Interactive props: drag uses hand position and leaves wizard stationary; throw hits targets.
     a = fresh()
     obj = a.objects[1]
@@ -208,7 +210,7 @@ def test_adventure_features():
     assert a.health == 100
     a.elapsed = 1
     a.hurt(20)
-    assert a.health == 80
+    assert a.health == 100 - round(20 * HARD["damage"])
     a = fresh(companion="spirit")
     assert a.combo_window == 4
     a = fresh(companion="owl")
@@ -264,15 +266,14 @@ def test_adventure_features():
     assert all(
         r.process(0.2 + i * 0.03, 0.5, 0, 0.99, 2, i * 0.03) is None for i in range(20)
     )
-    # Profile round-trip, unlock conditions, and malformed input recovery.
+    # Profile round-trip and malformed input recovery.
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "profile.json"
         a = fresh(profile_path=path)
         a.profile.update(wins=1, guardians=3)
-        a.skin = "rose"
         a.save_profile()
         c = fresh(profile_path=path)
-        assert c.skin == "rose" and "gold" in c.unlocked_skins()
+        assert c.profile["wins"] == 1 and c.profile["guardians"] == 3
         path.write_text("bad json")
         c = fresh(profile_path=path)
         assert c.profile["wins"] == 0

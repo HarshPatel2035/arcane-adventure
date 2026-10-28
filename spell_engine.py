@@ -286,7 +286,7 @@ class CameraWorker:
 
 
 class SpellGame:
-    spawn_scale = 1.0  # >1 spawns enemies less often (difficulty setting)
+    spawn_scale = 1.0  # <1 spawns enemies more often (Hard mode uses 0.8)
 
     def __init__(self, sound=None, seed=None, boss_delay=45):
         self.rng = random.Random(seed)

@@ -19,8 +19,8 @@ cd "$HOME/Desktop/Hand Gesture Game "
 Or double-click **Play Adventure Edition.command**.
 
 The window title is **Arcane Adventure - The Enchanted Grove**. At camp choose Adventure
-or Endless, a companion, an unlocked robe, optional motion spells (O), difficulty (F)
-and hand calibration (C). Press Space to begin.
+or Endless, a companion and optional motion spells (O). Press Space to begin. The game
+always plays in Hard mode.
 
 ```bash
 ./.venv/bin/python arcane_adventure.py --no-camera
@@ -29,8 +29,7 @@ and hand calibration (C). Press Space to begin.
 ./.venv/bin/python arcane_adventure.py --motion
 ```
 
-Other options: `--camera 1`, `--mute`, `--seed 42`, `--max-frames N`,
-`--difficulty easy|normal|hard`.
+Other options: `--camera 1`, `--mute`, `--seed 42`, `--max-frames N`.
 Use the existing `.venv/bin/python` rather than Anaconda base. Required model files are
 `models/gesture_model.pth`, its matching JSON metadata, and `models/hand_landmarker.task`.
 Artwork remains bundled locally in `assets/images`; provenance is in `assets/images/ART.md`.
@@ -58,17 +57,12 @@ python3.13 -m venv .venv
 `requirements.txt` pins the exact tested versions. `pyproject.toml` lists the direct
 dependencies, with optional `train` and `dev` groups.
 
-## Difficulty, calibration and top scores
+## Hard mode and top scores
 
-- **Difficulty** (F at camp, or `--difficulty`): Easy takes 60% damage, enemies move at
-  85% speed and spawn 30% less often. Hard takes 140% damage, enemies move at 115% speed
-  and spawn 20% more often. Normal is the original balance. The choice is saved.
-- **Calibration** (C at camp, camera required): hold an open palm and sweep from your
-  comfortable far left to far right for 4 seconds. Your range then spans the whole
-  arena, so you need not reach the edge of the camera view. Recalibrate any time; a sweep
-  that covers less than 20% of the view is rejected.
-- **Top scores**: the five best finished runs (score, difficulty, mode) are saved and the
-  top three appear on the end screen, with a "New high score!" message for a new record.
+- **Hard mode** is always on: hits deal 140% damage (to the wizard and the Heart Tree),
+  enemies move at 115% speed and spawn 20% more often.
+- **Top scores**: the five best finished runs are saved and the top three appear on the
+  end screen, with a "New high score!" message for a new record.
 
 ## Controls
 
@@ -150,12 +144,11 @@ initial nearest prop is the central seed. Hand-tracking loss places hand-held pr
 keyboard-held props remain available during camera failures. P pauses without dropping
 held props.
 
-## Companions, cosmetics and motion
+## Companions and motion
 
 Willow the Owl attracts mana drops. Ember the Dragon blocks one hit every 12 seconds.
 Luma the Spirit marks healers/archers for +1 damage and extends combos to 4 seconds.
-Choose the companion at camp. Robes: Mint is available immediately, Gold unlocks after
-an adventure victory, Rose after 3 guardian defeats. Unlocks and best score persist in
+Choose the companion at camp. Best score and top runs persist in
 `reports/adventure_profile.json`; they survive app restarts. Run metrics are saved in
 `reports/game_last_run.json`.
 
@@ -188,10 +181,10 @@ is pushed to GitHub.
 
 Checks cover route progression/victory, real reflected-shot collision, upgrade effects,
 menu isolation, enemy tactics, objectives, boss phases, object controls, companions,
-motion trajectories and negative cases, saved unlocks, all screens, real-model
-synthetic-camera transport, the binary frame protocol, idle-class handling, difficulty,
-calibration and the score board. The full-route stress run restores player health to isolate
-progression; it is not evidence that difficulty is balanced. Physical gestures, actual
+motion trajectories and negative cases, saved profiles, all screens, real-model
+synthetic-camera transport, the binary frame protocol, idle-class handling, Hard mode
+scaling and the score board. The full-route stress run restores wizard and tree health to
+isolate progression; it is not evidence that Hard mode is balanced. Physical gestures, actual
 webcam conditions, audio playback and gameplay balance still need manual testing.
 
 If the camera fails, close competing camera apps and allow camera access for Terminal in

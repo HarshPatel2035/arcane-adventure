@@ -63,12 +63,11 @@ def test_adventure_edges():
     )
     r = MotionRecognizer()
     assert all(r.process(0.5, 0.5, 1, 0.99, 1, i * 0.4) is None for i in range(20))
-    # Render tint variants against a colorful background without solid padding.
-    view = a.AdventureView(screen)
-    for name, sprite in view.skins.items():
-        assert sprite.get_at((0, 0)).a == 0
-        tile = pygame.Surface(sprite.get_size())
-        tile.fill((240, 200, 150))
-        tile.blit(sprite, (0, 0), special_flags=pygame.BLEND_PREMULTIPLIED)
-        assert tile.get_at((0, 0))[:3] == (240, 200, 150)
+    # The wizard sprite renders over a colorful background without solid padding.
+    sprite = a.AdventureView(screen).wizard_sprite
+    assert sprite.get_at((0, 0)).a == 0
+    tile = pygame.Surface(sprite.get_size())
+    tile.fill((240, 200, 150))
+    tile.blit(sprite, (0, 0), special_flags=pygame.BLEND_PREMULTIPLIED)
+    assert tile.get_at((0, 0))[:3] == (240, 200, 150)
     pygame.quit()
