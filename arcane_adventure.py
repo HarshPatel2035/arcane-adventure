@@ -1,4 +1,4 @@
-"""Arcane Adventure - The Enchanted Grove: webcam-gesture spellcasting game.
+"""Arcane Adventure - City Rooftops / F3: 3D or 2D: webcam-gesture spellcasting game.
 
 Run: ./.venv/bin/python arcane_adventure.py
 Keyboard-only: ./.venv/bin/python arcane_adventure.py --no-camera
@@ -78,9 +78,9 @@ def load_profile(path):
         data = json.loads(Path(path).read_text())
         for key in ("wins", "guardians", "best"):
             defaults[key] = max(0, int(data.get(key, 0)))
-        defaults["scores"] = [
-            entry for entry in map(valid_score, data.get("scores", [])) if entry
-        ][:SCOREBOARD_SIZE]
+        defaults["scores"] = [entry for entry in map(valid_score, data.get("scores", [])) if entry][
+            :SCOREBOARD_SIZE
+        ]
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return defaults
@@ -135,6 +135,9 @@ class AdventureGame(base.SpellGame):
 
     def reset(self):
         super().reset()
+        from run_challenges import RunChallenges
+
+        self.challenges = RunChallenges()
         self.stage = 4 if self.practice and self.mode == "adventure" else 0
         self.stage_started = 0
         self.stage_spawned = 0
@@ -173,9 +176,7 @@ class AdventureGame(base.SpellGame):
         # once affordable if the same pose is still held (see apply_input).
         self.pending_cast = None
         self.spawn_scale = HARD["spawn"]
-        self.next_boss_at = (
-            5 if self.practice else float("inf") if self.mode == "adventure" else 45
-        )
+        self.next_boss_at = 5 if self.practice else float("inf") if self.mode == "adventure" else 45
         self.spawn_timer = 0.8
         self.prepare_objects()
 
@@ -206,9 +207,7 @@ class AdventureGame(base.SpellGame):
         self.prepare_objects()
         self.spawn_timer = 0.8
         self.portals = (
-            [Portal(pygame.Vector2(x, 325)) for x in (180, 435, 690)]
-            if stage == 3
-            else []
+            [Portal(pygame.Vector2(x, 325)) for x in (180, 435, 690)] if stage == 3 else []
         )
         if stage == 3:
             for obj in self.objects:
@@ -219,6 +218,8 @@ class AdventureGame(base.SpellGame):
         self.notify(STAGES[stage])
 
     def finish_stage(self):
+        # Settle rewards before a completed encounter freezes gameplay.
+        self.challenges.update(self)
         if self.state != "playing":
             return
         if self.stage == 4 and self.mode == "adventure":
@@ -263,9 +264,9 @@ class AdventureGame(base.SpellGame):
             "won": self.state == "victory",
             "date": time.strftime("%Y-%m-%d"),
         }
-        board = sorted(
-            self.profile["scores"] + [entry], key=lambda item: -item["score"]
-        )[:SCOREBOARD_SIZE]
+        board = sorted(self.profile["scores"] + [entry], key=lambda item: -item["score"])[
+            :SCOREBOARD_SIZE
+        ]
         self.new_record = board[0] is entry and entry["score"] > 0
         self.profile["scores"] = board
         self.save_profile()
@@ -278,11 +279,7 @@ class AdventureGame(base.SpellGame):
         )
 
     def spawn_enemy(self):
-        if (
-            self.mode == "adventure"
-            and self.stage < 2
-            and self.stage_spawned >= self.stage_quota
-        ):
+        if self.mode == "adventure" and self.stage < 2 and self.stage_spawned >= self.stage_quota:
             return
         self.stage_spawned += 1
         self.spawn_count += 1
@@ -293,9 +290,7 @@ class AdventureGame(base.SpellGame):
         )
         kind = pool[(self.stage_spawned - 1) % len(pool)]
         if self.mode == "endless":
-            kind = ["spirit", "archer", "swarm", "golem", "healer"][
-                self.spawn_count % 5
-            ]
+            kind = ["spirit", "archer", "swarm", "golem", "healer"][self.spawn_count % 5]
         enemy = base.Enemy(
             self.rng.uniform(70, 800),
             -25,
@@ -304,9 +299,7 @@ class AdventureGame(base.SpellGame):
             shooter=kind == "archer",
         )
         enemy.kind = kind
-        enemy.hp = enemy.max_hp = (
-            4 if kind == "golem" else 2 if kind in ("healer", "archer") else 1
-        )
+        enemy.hp = enemy.max_hp = 4 if kind == "golem" else 2 if kind in ("healer", "archer") else 1
         enemy.exposed_until = 0
         enemy.heal_at = self.elapsed + 3
         first_new = len(self.enemies)
@@ -339,9 +332,7 @@ class AdventureGame(base.SpellGame):
             return
         if self.mode == "adventure" and self.stage == 2 and enemy.y >= 430:
             self.enemies.remove(enemy)
-            self.tree_health = max(
-                0, self.tree_health - round(12 * HARD["damage"])
-            )
+            self.tree_health = max(0, self.tree_health - round(12 * HARD["damage"]))
             self.notify("Heart Tree hit! Push enemies away or clear them")
             if self.tree_health == 0:
                 self.state = "gameover"
@@ -393,9 +384,7 @@ class AdventureGame(base.SpellGame):
         held = self.held_object
         combo_before = self.combo_count
         crystal_positions = [
-            (e, e.position.copy())
-            for e in self.enemies
-            if getattr(e, "kind", "") == "boss_crystal"
+            (e, e.position.copy()) for e in self.enemies if getattr(e, "kind", "") == "boss_crystal"
         ]
         if not super().cast(spell):
             self.feedback = self.message
@@ -422,13 +411,9 @@ class AdventureGame(base.SpellGame):
                         self.projectiles.append(other)
         elif spell == "Lightning" and "Thunder Chain" in self.upgrades:
             remaining = [
-                e
-                for e in chain_before
-                if e in self.enemies and e not in self.lightning_visited
+                e for e in chain_before if e in self.enemies and e not in self.lightning_visited
             ]
-            for enemy in sorted(
-                remaining, key=lambda e: e.position.distance_to(self.player)
-            )[:2]:
+            for enemy in sorted(remaining, key=lambda e: e.position.distance_to(self.player))[:2]:
                 self.bolts.append([[self.player.copy(), enemy.position.copy()], 0.3])
                 self.damage_enemy(enemy, 3, "Lightning")
         elif spell == "Telekinesis":
@@ -437,10 +422,7 @@ class AdventureGame(base.SpellGame):
             for enemy in self.enemies:
                 if getattr(enemy, "kind", "") == "golem":
                     enemy.exposed_until = self.elapsed + 4
-                if (
-                    "Gravity Well" in self.upgrades
-                    and getattr(enemy, "kind", "") != "boss_crystal"
-                ):
+                if "Gravity Well" in self.upgrades and getattr(enemy, "kind", "") != "boss_crystal":
                     enemy.x += (435 - enemy.x) * 0.75
                     enemy.y += (260 - enemy.y) * 0.5
             choices = [obj for obj in self.objects if obj.velocity is None]
@@ -467,9 +449,7 @@ class AdventureGame(base.SpellGame):
             aim = self.boss.position
             for _ in range(3):
                 travel = shot.position.distance_to(aim) / 550
-                aim.x = (
-                    base.ARENA_WIDTH / 2 + math.sin((self.elapsed + travel) * 0.7) * 235
-                )
+                aim.x = base.ARENA_WIDTH / 2 + math.sin((self.elapsed + travel) * 0.7) * 235
             direction = aim - shot.position
             if direction.length_squared():
                 shot.velocity = direction.normalize() * 550
@@ -489,9 +469,7 @@ class AdventureGame(base.SpellGame):
         spell = base.spell_for(prediction.gesture_id)
         if spell is None:
             return "Idle pose: no spell. Move hand to steer."
-        remaining = max(
-            0, base.COOLDOWNS[spell] - (self.elapsed - self.last_cast[spell])
-        )
+        remaining = max(0, base.COOLDOWNS[spell] - (self.elapsed - self.last_cast[spell]))
         holding = spell == self.pending_cast
         if remaining:
             return f"{spell}: " + (
@@ -508,11 +486,7 @@ class AdventureGame(base.SpellGame):
         return (
             spell
             + ": ready / "
-            + (
-                "hold palm to fire"
-                if spell == "Fireball"
-                else "switch pose or lower hand to rearm"
-            )
+            + ("hold palm to fire" if spell == "Fireball" else "switch pose or lower hand to rearm")
         )
 
     def damage_boss(self, damage, kind="Lightning"):
@@ -544,19 +518,13 @@ class AdventureGame(base.SpellGame):
 
     def update_threats(self, dt):
         previous = self.boss
-        if (
-            self.boss
-            and self.boss_phase == "mirror"
-            and self.elapsed < self.boss_exposed_until
-        ):
+        if self.boss and self.boss_phase == "mirror" and self.elapsed < self.boss_exposed_until:
             self.boss.charge = 0
             self.boss.shot_timer = max(1, self.boss.shot_timer)
         # Cover and drawn rune wards intercept projectiles before player collision.
         for orb in self.hostile_orbs[:]:
             end = orb.position + orb.velocity * dt
-            barriers = [
-                o for o in self.objects if o.kind == "rock" and o.velocity is None
-            ]
+            barriers = [o for o in self.objects if o.kind == "rock" and o.velocity is None]
             blocked = any(
                 base.SpellGame.segment_hit(
                     orb.position,
@@ -657,18 +625,14 @@ class AdventureGame(base.SpellGame):
         targets = self.aim_targets(obj.position)
         direction = (
             (
-                min(
-                    targets, key=lambda e: e.position.distance_to(obj.position)
-                ).position
+                min(targets, key=lambda e: e.position.distance_to(obj.position)).position
                 - obj.position
             )
             if targets
             else pygame.Vector2(0, -1)
         )
         obj.velocity = (
-            direction.normalize() * 430
-            if direction.length_squared()
-            else pygame.Vector2(0, -430)
+            direction.normalize() * 430 if direction.length_squared() else pygame.Vector2(0, -430)
         )
         obj.life = 2.5
         self.held_object = None
@@ -689,31 +653,22 @@ class AdventureGame(base.SpellGame):
             obj.life -= dt
             targets = list(self.enemies) + ([self.boss] if self.boss else [])
             hit = next(
-                (
-                    e
-                    for e in targets
-                    if self.segment_hit(old, obj.position, e, obj.radius)
-                ),
+                (e for e in targets if self.segment_hit(old, obj.position, e, obj.radius)),
                 None,
             )
             if hit:
-                splash = (
-                    150 if obj.kind == "seed" else 85 if obj.kind == "crystal" else 0
-                )
+                splash = 150 if obj.kind == "seed" else 85 if obj.kind == "crystal" else 0
                 if getattr(obj, "powered", False):
                     splash = max(120, splash)
                 point = hit.position.copy()
                 affected = [
                     e
                     for e in targets
-                    if e is hit
-                    or (splash and e.position.distance_to(point) <= splash + e.radius)
+                    if e is hit or (splash and e.position.distance_to(point) <= splash + e.radius)
                 ]
                 for enemy in affected:
                     if enemy is self.boss:
-                        self.damage_boss(
-                            5 if getattr(obj, "powered", False) else 3, kind="Object"
-                        )
+                        self.damage_boss(5 if getattr(obj, "powered", False) else 3, kind="Object")
                     else:
                         self.damage_enemy(
                             enemy, 6 if getattr(obj, "powered", False) else 4, "Object"
@@ -765,9 +720,7 @@ class AdventureGame(base.SpellGame):
                 if enemy.y > 200:
                     self.damage_enemy(enemy, 2, "Wind")
                     enemy.y -= 35
-            self.hostile_orbs = [
-                orb for orb in self.hostile_orbs if orb.position.y < 300
-            ]
+            self.hostile_orbs = [orb for orb in self.hostile_orbs if orb.position.y < 300]
             self.rings.append([self.player.copy(), 30, 0.5, base.COLORS["Telekinesis"]])
             self.notify("Wind Slash! / -15 mana")
         elif name == "circle":
@@ -777,9 +730,7 @@ class AdventureGame(base.SpellGame):
             self.shield_until = max(self.shield_until, self.elapsed + 2)
             self.perfect_until = self.elapsed + 0.65
             self.hostile_orbs = [
-                orb
-                for orb in self.hostile_orbs
-                if orb.position.distance_to(self.player) > 140
+                orb for orb in self.hostile_orbs if orb.position.distance_to(self.player) > 140
             ]
             self.notify("Charged Ward! Close shots dispelled")
         return True
@@ -809,10 +760,7 @@ class AdventureGame(base.SpellGame):
             if getattr(enemy, "kind", "") == "healer" and self.elapsed >= enemy.heal_at:
                 enemy.heal_at = self.elapsed + 3
                 for other in self.enemies:
-                    if (
-                        other is not enemy
-                        and other.position.distance_to(enemy.position) < 170
-                    ):
+                    if other is not enemy and other.position.distance_to(enemy.position) < 170:
                         other.hp = min(other.max_hp, other.hp + 1)
                 self.rings.append([enemy.position.copy(), 25, 0.25, (118, 220, 136)])
         for drop in self.mana_drops[:]:
@@ -828,16 +776,10 @@ class AdventureGame(base.SpellGame):
             elif drop.life <= 0 or drop.position.y > 640:
                 self.mana_drops.remove(drop)
         if self.mode == "adventure":
-            if (
-                self.stage < 2
-                and self.stage_spawned >= self.stage_quota
-                and not self.enemies
-            ):
+            if self.stage < 2 and self.stage_spawned >= self.stage_quota and not self.enemies:
                 self.finish_stage()
             elif (
-                self.stage == 2
-                and self.elapsed - self.stage_started >= 35
-                and self.tree_health > 0
+                self.stage == 2 and self.elapsed - self.stage_started >= 35 and self.tree_health > 0
             ):
                 self.finish_stage()
             elif self.stage == 3:
@@ -849,13 +791,21 @@ class AdventureGame(base.SpellGame):
                         portal.progress = min(1, portal.progress + dt / 0.9)
                 if all(p.progress >= 1 for p in self.portals):
                     self.finish_stage()
+        completed = self.challenges.update(self)
+        if completed:
+            self.notify(
+                "Challenge complete: " + ", ".join(completed) + " / +25 score +10 mana each"
+            )
         self.last_player_x = self.player.x
 
 
 class AdventureView(base.GameView):
-    def __init__(self, screen):
+    def __init__(self, screen, graphics="2d", reduced_effects=False):
         super().__init__(screen)
         self.current_game = None
+        self.graphics = graphics
+        self.reduced_effects = reduced_effects
+        self.arena_3d = None
 
     def camera(self, snapshot, no_camera):
         pred, stamp, events, error, status = snapshot
@@ -863,22 +813,31 @@ class AdventureView(base.GameView):
             self.camera_surface = None
         return super().camera(snapshot, no_camera)
 
+    def toggle_graphics(self):
+        self.graphics = "2d" if self.graphics == "3d" else "3d"
+
     def draw_arena(self, game):
+        if self.graphics == "3d":
+            self.screen.fill((30, 36, 41), (0, 0, 870, 86))
+            self.screen.fill((30, 36, 41), (0, 600, 870, 120))
+            if self.arena_3d is None:
+                from arena_3d import Arena3DRenderer
+
+                self.arena_3d = Arena3DRenderer(self.screen)
+            self.arena_3d.reduced_effects = self.reduced_effects
+            self.arena_3d.draw(game, rect=(0, 86, 870, 514))
+            return
         super().draw_arena(game)
         old = self.screen.get_clip()
         self.screen.set_clip((0, 86, 870, 514))
         if game.mode == "adventure" and game.stage == 2:
             pos = (435, 440)
-            pygame.draw.rect(
-                self.screen, (124, 84, 60), (425, 417, 20, 53), border_radius=5
-            )
+            pygame.draw.rect(self.screen, (124, 84, 60), (425, 417, 20, 53), border_radius=5)
             for x, y, r in ((413, 414, 26), (440, 392, 31), (459, 416, 25)):
                 pygame.draw.circle(self.screen, (70, 160, 113), (x, y), r)
                 pygame.draw.circle(self.screen, (115, 200, 136), (x - 5, y - 5), r - 9)
             self.text("HEART TREE", 435, 477, 11, (255, 251, 225), True)
-            pygame.draw.rect(
-                self.screen, (65, 81, 67), (385, 488, 100, 6), border_radius=3
-            )
+            pygame.draw.rect(self.screen, (65, 81, 67), (385, 488, 100, 6), border_radius=3)
             pygame.draw.rect(
                 self.screen,
                 (128, 232, 151),
@@ -890,9 +849,7 @@ class AdventureView(base.GameView):
             color = (92, 199, 152) if portal.progress >= 1 else (171, 113, 231)
             self.glow(pos, color, 50)
             pygame.draw.ellipse(self.screen, color, (pos.x - 29, pos.y - 42, 58, 84), 4)
-            pygame.draw.ellipse(
-                self.screen, (247, 227, 165), (pos.x - 23, pos.y - 35, 46, 70), 2
-            )
+            pygame.draw.ellipse(self.screen, (247, 227, 165), (pos.x - 23, pos.y - 35, 46, 70), 2)
             self.text(
                 "SEALED" if portal.progress >= 1 else "FIST TO SEAL",
                 pos.x,
@@ -916,21 +873,14 @@ class AdventureView(base.GameView):
                 )
         if game.boss:
             boss = game.boss
-            if (
-                game.boss_phase in ("crystal", "mirror")
-                and game.elapsed >= game.boss_exposed_until
-            ):
+            if game.boss_phase in ("crystal", "mirror") and game.elapsed >= game.boss_exposed_until:
                 bubble = pygame.Surface((150, 160), pygame.SRCALPHA)
-                color = (
-                    (181, 136, 240) if game.boss_phase == "crystal" else (138, 225, 241)
-                )
+                color = (181, 136, 240) if game.boss_phase == "crystal" else (138, 225, 241)
                 pygame.draw.ellipse(bubble, (*color, 35), (4, 4, 142, 152))
                 pygame.draw.ellipse(bubble, (*color, 210), (4, 4, 142, 152), 3)
                 self.screen.blit(bubble, (boss.x - 75, boss.y - 80))
             elif game.boss_phase == "mirror":
-                self.text(
-                    "STUNNED / ATTACK NOW", boss.x, boss.y + 82, 11, (62, 82, 67), True
-                )
+                self.text("STUNNED / ATTACK NOW", boss.x, boss.y + 82, 11, (62, 82, 67), True)
         for enemy in game.enemies:
             kind = getattr(enemy, "kind", "spirit")
             x, y = enemy.x, enemy.y
@@ -960,12 +910,8 @@ class AdventureView(base.GameView):
                 )
             elif kind == "healer":
                 pygame.draw.circle(self.screen, (91, 173, 107), (x, y - 39), 11)
-                pygame.draw.line(
-                    self.screen, (245, 252, 219), (x - 6, y - 39), (x + 6, y - 39), 3
-                )
-                pygame.draw.line(
-                    self.screen, (245, 252, 219), (x, y - 45), (x, y - 33), 3
-                )
+                pygame.draw.line(self.screen, (245, 252, 219), (x - 6, y - 39), (x + 6, y - 39), 3)
+                pygame.draw.line(self.screen, (245, 252, 219), (x, y - 45), (x, y - 33), 3)
             elif kind == "swarm":
                 pygame.draw.circle(self.screen, (250, 236, 181), (x - 30, y), 4)
                 pygame.draw.circle(self.screen, (250, 236, 181), (x + 30, y), 4)
@@ -1016,18 +962,14 @@ class AdventureView(base.GameView):
             elif obj.kind == "seed":
                 pygame.draw.circle(self.screen, (226, 136, 78), obj.position, 18)
                 pygame.draw.circle(self.screen, (255, 211, 109), (x - 5, y - 5), 7)
-                pygame.draw.line(
-                    self.screen, (83, 136, 83), (x, y - 17), (x + 7, y - 27), 4
-                )
+                pygame.draw.line(self.screen, (83, 136, 83), (x, y - 17), (x + 7, y - 27), 4)
             else:
                 pygame.draw.polygon(
                     self.screen,
                     (72, 192, 180),
                     [(x, y - 23), (x + 16, y), (x, y + 23), (x - 16, y)],
                 )
-                pygame.draw.line(
-                    self.screen, (215, 255, 220), (x - 4, y - 14), (x + 5, y + 10), 3
-                )
+                pygame.draw.line(self.screen, (215, 255, 220), (x - 4, y - 14), (x + 5, y + 10), 3)
         if game.cursor_live and game.cursor and game.held_object is None:
             pygame.draw.circle(self.screen, (244, 239, 190), game.cursor, 11, 2)
             pygame.draw.line(
@@ -1062,7 +1004,7 @@ class AdventureView(base.GameView):
                 border_radius=10,
             )
             self.text(
-                f"SAFE / {max(0,game.storm_strike_at-game.elapsed):.1f}s",
+                f"SAFE / {max(0, game.storm_strike_at - game.elapsed):.1f}s",
                 game.safe_x,
                 457,
                 13,
@@ -1088,9 +1030,7 @@ class AdventureView(base.GameView):
                 [(x - 3, y + 2), (x + 3, y + 2), (x, y + 8)],
             )
         elif game.companion == "dragon":
-            color = (
-                (231, 147, 77) if game.elapsed >= game.dragon_ready else (148, 134, 117)
-            )
+            color = (231, 147, 77) if game.elapsed >= game.dragon_ready else (148, 134, 117)
             pygame.draw.polygon(
                 self.screen,
                 color,
@@ -1120,20 +1060,41 @@ class AdventureView(base.GameView):
                 11,
                 self.quiet,
             )
-            self.text(
-                "15 / 20 / 10 mana. Keys Z / X / V also work.", 892, 708, 11, self.quiet
-            )
+            self.text("15 / 20 / 10 mana. Keys Z / X / V also work.", 892, 708, 11, self.quiet)
         else:
             self.text(
-                "Point near a prop; palm throws. P shows help.",
+                "P help / F3 graphics / F4 reduced effects",
                 892,
                 697,
                 11,
                 self.quiet,
             )
 
+    def rooftop_menu(self, game):
+        # Keep the skyline in view while choosing a run.
+        box = pygame.Rect(35, 320, 800, 271)
+        self.panel(box, (31, 40, 47), (119, 126, 126), 6)
+        accent, selected, idle = (255, 197, 121), (80, 113, 121), (55, 67, 77)
+        self.text("Arcane Adventure", 58, 337, 34, (245, 242, 234), title=True)
+        self.text("City rooftops", 59, 385, 18, accent)
+        self.text("Mode", 59, 426, 14, (224, 228, 225))
+        for i, mode in enumerate(("adventure", "endless")):
+            self.button("mode_" + mode, mode.title(), (166 + i * 159, 416, 147, 32),
+                        selected if mode == game.mode else idle, 14)
+        self.text("Companion", 59, 469, 14, (224, 228, 225))
+        for i, key in enumerate(COMPANIONS):
+            self.button("pet_" + key, COMPANIONS[key][0], (166 + i * 159, 459, 147, 32),
+                        selected if key == game.companion else idle, 13)
+        self.text(COMPANIONS[game.companion][1], 166, 498, 13, (215, 219, 213))
+        self.button("motion", "Motion spells " + ("ON" if game.motion_enabled else "OFF") + "  /  O",
+                    (58, 536, 222, 37), idle, 13)
+        self.button("primary", "Begin adventure  /  SPACE", (510, 528, 300, 46), selected, 16)
+
     def overlay(self, game):
         self.buttons = {k: v for k, v in self.buttons.items() if k == "mute"}
+        if self.graphics == "3d" and game.state == "start":
+            self.rooftop_menu(game)
+            return
         veil = pygame.Surface((870, 720), pygame.SRCALPHA)
         veil.fill((24, 67, 62, 110))
         self.screen.blit(veil, (0, 0))
@@ -1211,16 +1172,10 @@ class AdventureView(base.GameView):
                     14,
                 )
                 if i == game.upgrade_index:
-                    pygame.draw.rect(
-                        self.screen, (204, 157, 68), rect, 3, border_radius=12
-                    )
-                self.screen.blit(
-                    self.icons[UPGRADES[name][1]], (rect.centerx - 20, rect.y + 15)
-                )
+                    pygame.draw.rect(self.screen, (204, 157, 68), rect, 3, border_radius=12)
+                self.screen.blit(self.icons[UPGRADES[name][1]], (rect.centerx - 20, rect.y + 15))
                 self.text(name, rect.centerx, rect.y + 68, 16, self.dark, True)
-                self.wrapped(
-                    UPGRADES[name][0], rect.x + 12, rect.y + 98, 156, 12, max_lines=3
-                )
+                self.wrapped(UPGRADES[name][0], rect.x + 12, rect.y + 98, 156, 12, max_lines=3)
                 self.text(str(i + 1), rect.x + 12, rect.y + 12, 12, self.quiet)
             self.text(
                 "Hand left/right selects. Hold steady, then make a fist.",
@@ -1331,10 +1286,7 @@ class AdventureView(base.GameView):
             if board:
                 self.text(
                     "Top runs:   "
-                    + "   ".join(
-                        f"{i + 1}. {entry['score']}"
-                        for i, entry in enumerate(board)
-                    ),
+                    + "   ".join(f"{i + 1}. {entry['score']}" for i, entry in enumerate(board)),
                     435,
                     465,
                     12,
@@ -1343,24 +1295,30 @@ class AdventureView(base.GameView):
                 )
             if game.new_record:
                 self.text("New high score!", 435, 490, 13, (147, 111, 46), True)
-            self.button(
-                "primary", "Play again  /  R", (169, 518, 255, 52), (45, 122, 103), 15
-            )
-            self.button(
-                "camp", "Return to camp", (446, 518, 255, 52), (103, 130, 110), 15
-            )
+            self.button("primary", "Play again  /  R", (169, 518, 255, 52), (45, 122, 103), 15)
+            self.button("camp", "Return to camp", (446, 518, 255, 52), (103, 130, 110), 15)
 
     def draw(self, game, snapshot, fps, no_camera, muted):
         self.current_game = game
         # Base HUD keeps familiar spell cards and the camera preview.
         super().draw(game, snapshot, fps, no_camera, muted)
         if game.state == "playing":
+            self.panel((18, 205, 220, 84), (34, 73, 69), (100, 154, 125), 10)
+            self.text("RUN CHALLENGES", 29, 214, 11, (246, 231, 175))
+            for index, challenge in enumerate(game.challenges.items):
+                y = 233 + index * 17
+                label = challenge.name + (
+                    "  DONE" if challenge.complete else f"  {challenge.progress}/{challenge.target}"
+                )
+                self.text(
+                    label, 29, y, 11, (151, 238, 184) if challenge.complete else (230, 243, 218)
+                )
             self.panel((650, 144, 202, 55), (253, 244, 211), (220, 198, 147), 10)
             self.text(
                 (
                     "ENDLESS GROVE"
                     if game.mode == "endless"
-                    else f"{game.stage+1}/5  {STAGES[game.stage]}"
+                    else f"{game.stage + 1}/5  {STAGES[game.stage]}"
                 ),
                 660,
                 155,
@@ -1372,10 +1330,10 @@ class AdventureView(base.GameView):
                 f"Clear spirits: {game.stage_spawned}/{game.stage_quota} spawned"
                 if game.stage < 2
                 else (
-                    f"Protect tree: {max(0,math.ceil(35-elapsed))}s / HP {game.tree_health}"
+                    f"Protect tree: {max(0, math.ceil(35 - elapsed))}s / HP {game.tree_health}"
                     if game.stage == 2
                     else (
-                        f"Sealed: {sum(p.progress>=1 for p in game.portals)}/3 / fist near a portal"
+                        f"Sealed: {sum(p.progress >= 1 for p in game.portals)}/3 / fist near a portal"
                         if game.stage == 3
                         else "Phase: " + game.boss_phase.title()
                     )
@@ -1387,9 +1345,7 @@ class AdventureView(base.GameView):
             # Replace the generic ready message with the actual spell gate.
             self.panel((892, 346, 366, 86), (239, 241, 220), (218, 224, 201), 12)
             pred, stamp, _, error, status = snapshot
-            fresh = (
-                pred is not None and 0 <= time.monotonic() - stamp <= 0.7 and not error
-            )
+            fresh = pred is not None and 0 <= time.monotonic() - stamp <= 0.7 and not error
             self.text(
                 (
                     "Keyboard magic"
@@ -1427,11 +1383,7 @@ class AdventureView(base.GameView):
                     "DRAG OBJECT / palm throws / lower hand places it"
                     if game.held_object
                     else f"{COMPANIONS[game.companion][0]} / "
-                    + (
-                        "Motion spells ON"
-                        if game.motion_enabled
-                        else "Move hand or A/D to steer"
-                    )
+                    + ("Motion spells ON" if game.motion_enabled else "Move hand or A/D to steer")
                 ),
                 30,
                 612,
@@ -1451,11 +1403,7 @@ class AdventureView(base.GameView):
                 (
                     "Combat paused"
                     if game.state in ("paused", "upgrade", "start")
-                    else (
-                        "Adventure complete"
-                        if game.state == "victory"
-                        else "Try another build"
-                    )
+                    else ("Adventure complete" if game.state == "victory" else "Try another build")
                 ),
                 907,
                 355,
@@ -1581,7 +1529,7 @@ def run_adventure(args):
     seconds = 0
     try:
         screen = pygame.display.set_mode((base.WIDTH, base.HEIGHT))
-        pygame.display.set_caption("Arcane Adventure - The Enchanted Grove")
+        pygame.display.set_caption("Arcane Adventure - City Rooftops / F3: 3D or 2D")
         sound = base.SoundBank(args.mute)
         game = AdventureGame(
             sound,
@@ -1592,7 +1540,11 @@ def run_adventure(args):
             practice=args.boss_practice,
             profile_path=base.ROOT / "reports" / "adventure_profile.json",
         )
-        view = AdventureView(screen)
+        view = AdventureView(
+            screen,
+            graphics=getattr(args, "graphics", "3d"),
+            reduced_effects=getattr(args, "reduced_effects", False),
+        )
         clock = pygame.time.Clock()
         if not args.no_camera:
             worker = base.CameraWorker(args.camera, motion=True)
@@ -1617,6 +1569,10 @@ def run_adventure(args):
                         handle_button(game, "pause")
                     elif key == pygame.K_o:
                         handle_button(game, "motion")
+                    elif key == pygame.K_F4:
+                        view.reduced_effects = not view.reduced_effects
+                    elif key == pygame.K_F3:
+                        view.toggle_graphics()
                     elif key == pygame.K_m:
                         sound.muted = not sound.muted
                     elif game.state == "upgrade":
@@ -1624,8 +1580,7 @@ def run_adventure(args):
                             game.choose_upgrade(key - pygame.K_1)
                         elif key in (pygame.K_LEFT, pygame.K_RIGHT):
                             game.upgrade_index = (
-                                game.upgrade_index
-                                + (1 if key == pygame.K_RIGHT else -1)
+                                game.upgrade_index + (1 if key == pygame.K_RIGHT else -1)
                             ) % len(game.upgrade_options)
                     elif game.state == "playing":
                         if pygame.K_1 <= key <= pygame.K_5:
@@ -1648,11 +1603,7 @@ def run_adventure(args):
                             break
             if worker and game.state != state_before:
                 worker.reset()
-            snapshot = (
-                worker.snapshot()
-                if worker
-                else (None, 0, [], None, "Keyboard-only mode")
-            )
+            snapshot = worker.snapshot() if worker else (None, 0, [], None, "Keyboard-only mode")
             before = game.state
             if worker:
                 apply_input(game, snapshot)
@@ -1694,6 +1645,9 @@ def run_adventure(args):
                     "bosses_defeated": game.bosses_defeated,
                     "perfect_counters": game.parries,
                     "combos": game.combo_count,
+                    "graphics": view.graphics,
+                    "reduced_effects": view.reduced_effects,
+                    "challenges_completed": [c.name for c in game.challenges.items if c.complete],
                     "survival_seconds": round(game.elapsed, 2),
                     "rendered_frames": frames,
                     "average_game_fps": round(frames / seconds, 1) if seconds else 0,
@@ -1713,10 +1667,19 @@ def parse_args(argv=None):
     parser.add_argument("--no-camera", action="store_true")
     parser.add_argument("--mute", action="store_true")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--mode", choices=("adventure", "endless"), default="adventure")
     parser.add_argument(
-        "--companion", choices=("owl", "dragon", "spirit"), default="owl"
+        "--reduced-effects",
+        action="store_true",
+        help="Disable decorative animation and impact shake; F4 toggles",
     )
+    parser.add_argument(
+        "--graphics",
+        choices=("3d", "2d"),
+        default="3d",
+        help="Arena presentation; F3 switches views during play",
+    )
+    parser.add_argument("--mode", choices=("adventure", "endless"), default="adventure")
+    parser.add_argument("--companion", choices=("owl", "dragon", "spirit"), default="owl")
     parser.add_argument(
         "--motion",
         action="store_true",

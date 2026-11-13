@@ -207,3 +207,42 @@ The code is released under the [MIT License](LICENSE).
   `assets/images/ART.md`.
 - `models/gesture_model.pth` and `data/gestures.csv` were trained and recorded for
   this project. The dataset contains normalized hand-landmark coordinates only, no images.
+
+## City Rooftops 3D
+
+The game now starts with a software-rendered 3D arena: perspective-projected mesh
+characters on a textured rooftop above a fictional coastal city, with guardian shields and projected spell effects.
+The underlying movement and collision rules remain on the original 2D playfield.
+No graphics dependency or GPU setup is required. Press **F3** (Fn+F3 on some Macs)
+to switch between 3D and the illustrated view without restarting. Use
+`--graphics 2d` to start with the illustrated view, or `--graphics 3d` explicitly.
+
+Defeat enemies within four seconds of each other to build CHAIN. Every five defeats
+awards a bonus (+25, then +50, then +75 capped). Taking damage or waiting breaks it.
+Floating numbers show rewards, counters and damage in either graphics mode.
+
+Run `.venv/bin/python tools/check_game.py` for the headless regression check. This
+command is suitable for an opt-in local hook and returns a failing status when tests
+fail; no global hooks or editor settings are installed.
+
+Test the 3D view with every objective, drag a prop, reflect guardian shots, and switch
+views mid-fight with F3. Check that your health, mana and position stay unchanged by
+the switch. Compare responsiveness in both modes using your live webcam.
+
+## Atmosphere and run challenges
+
+The 3D arena has a locally bundled city panorama, stage-specific lighting, weathered
+concrete, rooftop fixtures, soft character shadows, casting animation,
+spell glows/trails and short impact shake. Press **F4** (Fn+F4 on some Macs) to
+toggle reduced effects, or launch with `--reduced-effects`. Reduced effects disables
+camera shake and decorative animation/glows while retaining attack and objective cues.
+F3 still switches the whole arena between 3D and illustrated graphics. Decorative
+glows and particles are capped independently of visible enemies/projectiles.
+
+Three run challenges are shown during combat: defeat 12 spirits, land 3 perfect
+counters, and use all 5 spells. Each awards +25 score and +10 mana once per run
+(mana remains capped at 100). Menus pause progress; starting a new run resets it.
+Rewards from a winning attack are settled before the victory screen.
+
+The existing `tools/check_game.py` command also runs challenge and visual-quality
+checks. No global hooks or editor settings were installed or changed.

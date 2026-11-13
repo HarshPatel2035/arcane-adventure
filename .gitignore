@@ -12,3 +12,6 @@ __pycache__/
 reports/adventure_profile.json
 reports/game_last_run.json
 *.tmp
+
+# Gameplay recordings (may show your webcam)
+recordings/

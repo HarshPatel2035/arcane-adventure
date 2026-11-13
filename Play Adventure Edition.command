@@ -1,6 +1,6 @@
 #!/bin/zsh
 cd -- "${0:A:h}" || exit 1
-print "Launching Arcane Adventure - The Enchanted Grove"
+print "Launching Arcane Adventure - City Rooftops"
 .venv/bin/python arcane_adventure.py "$@"
 result=$?
 if (( result != 0 )); then

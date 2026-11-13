@@ -301,6 +301,11 @@ class SpellGame:
         self.player = PLAYER.copy()
         self.move_target = None
         self.dodges = 0
+        self.defeated_count = 0
+        self.kill_streak = 0
+        self.best_kill_streak = 0
+        self.streak_until = 0.0
+        self.combat_popups = []
         self.hostile_orbs = []
         self.boss = None
         self.bosses_defeated = 0
@@ -357,10 +362,30 @@ class SpellGame:
             )
         self.particles = self.particles[-650:]
 
+    def add_combat_popup(self, position, text, color):
+        """World-space feedback, bounded for long sessions and frozen while paused."""
+        self.combat_popups.append([pygame.Vector2(position), text, 0.9, color])
+        self.combat_popups = self.combat_popups[-24:]
+
     def defeat(self, enemy, color):
         if enemy in self.enemies:
             self.enemies.remove(enemy)
             self.score += 10
+            reward = 10
+            if getattr(enemy, "kind", "") != "boss_crystal":
+                self.defeated_count += 1
+                if self.elapsed >= self.streak_until:
+                    self.kill_streak = 0
+                self.kill_streak += 1
+                self.best_kill_streak = max(self.best_kill_streak, self.kill_streak)
+                self.streak_until = self.elapsed + 4.0
+                if self.kill_streak % 5 == 0:
+                    bonus = 25 * min(3, self.kill_streak // 5)
+                    self.score += bonus
+                    reward += bonus
+                    self.notify(f"{self.kill_streak} spirit chain! +{bonus} bonus")
+                    self.rings.append([enemy.position.copy(), 18, 0.25, (255, 224, 127)])
+            self.add_combat_popup(enemy.position, f"+{reward}", (255, 235, 156))
             self.mana = min(100, self.mana + 8)
             self.best_score = max(self.best_score, self.score)
             self.burst(enemy.position, color)
@@ -368,7 +393,11 @@ class SpellGame:
     def hurt(self, damage):
         if self.elapsed < self.hurt_until or self.state != "playing":
             return
+        lost_health = min(self.health, damage)
         self.health = max(0, self.health - damage)
+        self.kill_streak = 0
+        self.streak_until = 0.0
+        self.add_combat_popup(self.player + pygame.Vector2(0, -65), f"-{lost_health}", (255, 148, 139))
         self.hurt_until = self.elapsed + 0.65
         self.damage_flash = 0.28
         self.burst(self.player, (255, 84, 118), 25)
@@ -412,6 +441,7 @@ class SpellGame:
         self.projectiles.append(
             Projectile(orb.position.copy(), direction.normalize() * 550, damage=2)
         )
+        self.add_combat_popup(orb.position, "COUNTER +15", (171, 244, 255))
         self.parries += 1
         self.score += 15
         self.best_score = max(self.best_score, self.score)
@@ -666,6 +696,12 @@ class SpellGame:
             delta = (self.move_target - self.player.x) * (1 - math.exp(-10 * dt))
             self.player.x += max(-480 * dt, min(480 * dt, delta))
         self.elapsed += dt
+        if self.elapsed >= self.streak_until:
+            self.kill_streak = 0
+        for popup in self.combat_popups:
+            popup[0].y -= 28 * dt
+            popup[2] -= dt
+        self.combat_popups = [popup for popup in self.combat_popups if popup[2] > 0]
         self.level = 1 + int(self.elapsed // 30)
         self.mana = min(100.0, self.mana + 10 * dt)
         self.flash = max(0.0, self.flash - dt)
@@ -1243,6 +1279,15 @@ class GameView:
         for position, radius, life, color in game.rings:
             pygame.draw.circle(self.screen, color, position, int(radius), 3)
         self.wizard(game)
+        for position, caption, life, color in game.combat_popups:
+            label = self.fonts[14].render(caption, True, color)
+            shadow = self.fonts[14].render(caption, True, (28, 53, 55))
+            opacity = min(255, int(life * 450))
+            label.set_alpha(opacity)
+            shadow.set_alpha(opacity)
+            rect = label.get_rect(center=(position.x, position.y - 20))
+            self.screen.blit(shadow, rect.move(1, 1))
+            self.screen.blit(label, rect)
         if game.flash or game.damage_flash:
             veil = pygame.Surface((ARENA_WIDTH, HEIGHT), pygame.SRCALPHA)
             veil.fill(
@@ -1515,7 +1560,7 @@ class GameView:
         self.panel((18, 18, 834, 65), (25, 67, 64), (83, 122, 99), 16)
         self.text("Arcane Arena", 35, 31, 24, (255, 242, 195), title=True)
         self.text(
-            f"LEVEL {game.level}  /  {int(game.elapsed)//60:02d}:{int(game.elapsed)%60:02d}",
+            f"LEVEL {game.level}  /  {int(game.elapsed)//60:02d}:{int(game.elapsed)%60:02d}" + (f"  /  CHAIN {game.kill_streak}" if game.kill_streak else ""),
             36,
             62,
             11,

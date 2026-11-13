@@ -63,3 +63,25 @@ In keyboard mode, 4 lifts a nearby prop, arrows drag it, and 1 throws. Normal sp
 Automated checks cover the mechanics and progression. Your play-through should focus on
 recognition reliability, menu confirmation, motion sensitivity, readability, sound and
 whether the tree/guardian difficulty feels fair. Note the encounter and action for any bug.
+
+## 3D and combat-feedback checks
+
+The default 3D arena opens with a City rooftops menu. Check that the skyline and weathered concrete are visible. Press F3 (or Fn+F3) mid-fight to compare
+with the illustrated view; position, health, mana and enemies should remain unchanged.
+Check tree health, portal labels, the guardian shield, safe lanes, lifted props and
+spell aiming in both views. Build a CHAIN by defeating enemies less than four seconds
+apart. Five defeats give a +25 bonus; later milestones increase it up to +75. Damage
+or a four-second gap breaks the chain. Floating reward/damage numbers should fade.
+
+Run `.venv/bin/python tools/check_game.py` for the automated validation command.
+
+## Atmosphere update
+
+- Compare the sky and scenery in different encounters; cast spells to see staff
+  animation, glowing shots, and trails. Damage briefly shakes only the arena.
+- Press F4 to reduce effects: shake and decorative glows should stop; dangerous shots,
+  shields, portals, safe lanes and the game state must remain visible and unchanged.
+- Pause during an effect. Its animation should freeze until you resume.
+- Complete each run challenge and check the one-time +25 score/+10 mana reward.
+  Continue playing to ensure it is not awarded twice; restart to reset the goals.
+- Compare live webcam responsiveness in rich and reduced-effects modes.
