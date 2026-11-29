@@ -35,7 +35,7 @@ def main(output=ROOT / "docs" / "demo.gif"):
     pygame.init()
     screen = pygame.display.set_mode((1280, 720))
     game = AdventureGame(seed=7, companion="dragon")
-    view = AdventureView(screen)
+    view = AdventureView(screen, graphics="3d")
     snapshot = (None, 0, [], None, "Keyboard-only mode")
     frames = []
     for _ in range(12):  # camp screen

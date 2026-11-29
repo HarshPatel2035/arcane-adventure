@@ -16,6 +16,7 @@ import math
 import sys
 import time
 import pygame
+import hud_theme
 import spell_engine as base
 
 UPGRADES = {
@@ -41,6 +42,7 @@ COMPANIONS = {
 # The game always plays in Hard mode. damage: multiplier on hits to the wizard and
 # the tree; speed: enemy fall speed; spawn: time between spawns (lower = more enemies).
 HARD = {"damage": 1.4, "speed": 1.15, "spawn": 0.8}
+HIT_FLASH_SECONDS = 0.12  # how long the view flashes an enemy that was just hit
 SCOREBOARD_SIZE = 5
 
 
@@ -352,6 +354,7 @@ class AdventureGame(base.SpellGame):
         if enemy is self.marked:
             damage += 1
         enemy.hp = getattr(enemy, "hp", 1) - damage
+        enemy.hit_until = self.elapsed + HIT_FLASH_SECONDS
         self.burst(enemy.position, base.COLORS.get(kind, base.COLORS["Fireball"]), 8)
         if enemy.hp <= 0:
             self.defeat(enemy, base.COLORS.get(kind, base.COLORS["Fireball"]))
@@ -505,6 +508,7 @@ class AdventureGame(base.SpellGame):
             self.boss.charge = 0
             self.notify("Mirror shattered! Attack during the 4-second opening")
         previous = self.boss
+        previous.hit_until = self.elapsed + HIT_FLASH_SECONDS
         super().damage_boss(damage)
         if self.boss is None:
             self.safe_x = None
@@ -801,11 +805,16 @@ class AdventureGame(base.SpellGame):
 
 class AdventureView(base.GameView):
     def __init__(self, screen, graphics="2d", reduced_effects=False):
+        self.graphics = graphics
         super().__init__(screen)
         self.current_game = None
-        self.graphics = graphics
         self.reduced_effects = reduced_effects
         self.arena_3d = None
+
+    @property
+    def theme(self):
+        """The 3D rooftop uses the dark HUD; the illustrated view keeps parchment."""
+        return "night" if self.graphics == "3d" else "day"
 
     def camera(self, snapshot, no_camera):
         pred, stamp, events, error, status = snapshot
@@ -818,8 +827,8 @@ class AdventureView(base.GameView):
 
     def draw_arena(self, game):
         if self.graphics == "3d":
-            self.screen.fill((30, 36, 41), (0, 0, 870, 86))
-            self.screen.fill((30, 36, 41), (0, 600, 870, 120))
+            self.screen.fill(hud_theme.NIGHT_LETTERBOX, (0, 0, 870, 86))
+            self.screen.fill(hud_theme.NIGHT_LETTERBOX, (0, 600, 870, 120))
             if self.arena_3d is None:
                 from arena_3d import Arena3DRenderer
 
@@ -1051,7 +1060,11 @@ class AdventureView(base.GameView):
 
     def gesture_guide(self, game, snapshot):
         super().gesture_guide(game, snapshot)
-        pygame.draw.rect(self.screen, self.cream, (892, 689, 366, 31))
+        pygame.draw.rect(
+            self.screen,
+            self.cream if self.theme == "day" else hud_theme.NIGHT_SIDEBAR,
+            (892, 689, 366, 31),
+        )
         if game.motion_enabled:
             self.text(
                 "Motion: palm sweep / peace circle / hold fist",
@@ -1063,7 +1076,7 @@ class AdventureView(base.GameView):
             self.text("15 / 20 / 10 mana. Keys Z / X / V also work.", 892, 708, 11, self.quiet)
         else:
             self.text(
-                "P help / F3 graphics / F4 reduced effects",
+                "P help / F fullscreen / F3 view / F4 calm",
                 892,
                 697,
                 11,
@@ -1096,7 +1109,7 @@ class AdventureView(base.GameView):
             self.rooftop_menu(game)
             return
         veil = pygame.Surface((870, 720), pygame.SRCALPHA)
-        veil.fill((24, 67, 62, 110))
+        veil.fill((24, 67, 62, 110) if self.theme == "day" else (6, 9, 16, 150))
         self.screen.blit(veil, (0, 0))
         self.panel((105, 110, 660, 490), (253, 248, 229), (224, 200, 139), 25)
         if game.state == "start":
@@ -1520,6 +1533,15 @@ def handle_button(game, key):
         game.cast(key[5:])
 
 
+def open_window():
+    """1280x720 picture that scales with the window; fixed size if scaling is refused."""
+    size = (base.WIDTH, base.HEIGHT)
+    try:
+        return pygame.display.set_mode(size, pygame.SCALED | pygame.RESIZABLE)
+    except pygame.error:
+        return pygame.display.set_mode(size)
+
+
 def run_adventure(args):
     pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
@@ -1528,7 +1550,7 @@ def run_adventure(args):
     frames = 0
     seconds = 0
     try:
-        screen = pygame.display.set_mode((base.WIDTH, base.HEIGHT))
+        screen = open_window()
         pygame.display.set_caption("Arcane Adventure - City Rooftops / F3: 3D or 2D")
         sound = base.SoundBank(args.mute)
         game = AdventureGame(
@@ -1569,6 +1591,8 @@ def run_adventure(args):
                         handle_button(game, "pause")
                     elif key == pygame.K_o:
                         handle_button(game, "motion")
+                    elif key in (pygame.K_f, pygame.K_F11):
+                        pygame.display.toggle_fullscreen()
                     elif key == pygame.K_F4:
                         view.reduced_effects = not view.reduced_effects
                     elif key == pygame.K_F3:

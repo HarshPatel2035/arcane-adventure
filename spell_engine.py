@@ -24,6 +24,7 @@ import numpy as np
 import pygame
 
 from frame_protocol import read_frame
+import hud_theme
 
 ROOT = Path(__file__).resolve().parent
 WIDTH, HEIGHT, ARENA_WIDTH = 1280, 720, 870
@@ -50,6 +51,7 @@ COLORS = {
 INK = (12, 15, 29)
 TEXT = (226, 234, 252)
 MUTED = (137, 152, 184)
+LOW_HEALTH = 30  # the HUD and the arena both warn at or below this
 
 
 @dataclass
@@ -869,9 +871,12 @@ def pose_glyph(pose, size=(28, 30), color=(78, 113, 103), scale=4):
 class GameView:
     """Illustrated adventure arena with a parchment spellbook and clear feedback."""
 
+    theme = "day"  # HUD colors pass through hud_theme; subclasses may switch to "night"
+
     def __init__(self, screen):
         self.screen = screen
         self.pose_glyphs = {}
+        self._meters = {}
         self.fonts = {
             size: pygame.font.SysFont("Avenir Next,Helvetica Neue,Arial", size)
             for size in (11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 30, 34, 42, 52, 60)
@@ -1105,7 +1110,7 @@ class GameView:
 
     def text(self, value, x, y, size=18, color=TEXT, center=False, title=False):
         font = self.titles.get(size, self.fonts[size]) if title else self.fonts[size]
-        s = font.render(str(value), True, color)
+        s = font.render(str(value), True, hud_theme.ink(self.theme, color))
         rect = (
             s.get_rect(center=(int(x), int(y)))
             if center
@@ -1124,8 +1129,11 @@ class GameView:
             border_radius=radius,
         )
         self.screen.blit(shadow, (rect.x - 6, rect.y - 3))
-        pygame.draw.rect(self.screen, color or self.cream, rect, border_radius=radius)
-        pygame.draw.rect(self.screen, border, rect, 1, border_radius=radius)
+        fill = hud_theme.surface(self.theme, color or self.cream)
+        pygame.draw.rect(self.screen, fill, rect, border_radius=radius)
+        pygame.draw.rect(
+            self.screen, hud_theme.edge(self.theme, border), rect, 1, border_radius=radius
+        )
 
     def wrapped(self, value, x, y, width, size=13, color=None, max_lines=2):
         lines = []
@@ -1156,19 +1164,34 @@ class GameView:
         self.panel(rect, fill, tuple(min(255, c + 20) for c in color), 12)
         self.text(caption, rect.centerx, rect.centery, size, (255, 249, 229), True)
 
+    def eased(self, key, value):
+        """Animated (shown, trail) pair for a bar; the trail marks what was just lost."""
+        state = self._meters.get(key)
+        if state is None:
+            state = self._meters[key] = hud_theme.MeterState(value)
+        return state.update(value)
+
+    def bar(self, key, value, maximum, rect, color, track):
+        """Rounded meter that slides to its value and leaves a pale trail after a drop."""
+        rect = pygame.Rect(rect)
+        radius = rect.height // 2 + 1
+        shown, ghost = self.eased(key, value)
+        pygame.draw.rect(self.screen, track, rect, border_radius=radius)
+        for amount, tint in ((ghost, (255, 244, 214)), (shown, color)):
+            if amount > 0 and (tint is color or ghost > shown):
+                width = max(1, int(rect.width * min(1.0, amount / maximum)))
+                pygame.draw.rect(
+                    self.screen, tint, (rect.x, rect.y, width, rect.height), border_radius=radius
+                )
+
     def meter(self, label, value, x, y, color, width=142):
         self.text(label, x, y, 11, (184, 213, 206))
         self.text(str(int(value)), x + width - 20, y - 1, 13, (249, 245, 220))
-        pygame.draw.rect(
-            self.screen, (36, 72, 72), (x, y + 21, width, 7), border_radius=4
-        )
-        if value > 0:
-            pygame.draw.rect(
-                self.screen,
-                color,
-                (x, y + 21, max(1, int(width * value / 100)), 7),
-                border_radius=4,
-            )
+        if label == "HEALTH" and 0 < value <= LOW_HEALTH:
+            # A slow pulse draws the eye to a nearly empty health bar.
+            pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 130)
+            color = tuple(round(c + (255 - c) * 0.4 * pulse) for c in color)
+        self.bar(label, value, 100, (x, y + 21, width, 7), color, hud_theme.track(self.theme))
 
     def wizard(self, game):
         pulse = 1 + math.sin(game.elapsed * 3) * 0.04
@@ -1336,7 +1359,9 @@ class GameView:
         if self.camera_surface:
             self.screen.blit(self.camera_surface, rect)
         else:
-            pygame.draw.circle(self.screen, (194, 217, 198), rect.center, 37)
+            pygame.draw.circle(
+                self.screen, hud_theme.surface(self.theme, (194, 217, 198)), rect.center, 37
+            )
             # A clean camera glyph in place of the former large black placeholder.
             pygame.draw.rect(
                 self.screen,
@@ -1410,18 +1435,23 @@ class GameView:
             if active_id == index:
                 pygame.draw.rect(
                     self.screen,
-                    (231, 239, 220),
+                    hud_theme.surface(self.theme, (231, 239, 220)),
                     (x - 4, y - 4, 374, 38),
                     border_radius=8,
                 )
             self.screen.blit(self.icons[spell], (x, y - 3))
             self.text(spell, x + 45, y + 2, 15, self.dark)
-            if index not in self.pose_glyphs:
-                self.pose_glyphs[index] = pose_glyph(index)
-            self.screen.blit(self.pose_glyphs[index], (x + 145, y - 2))
+            glyph = (index, self.theme)
+            if glyph not in self.pose_glyphs:
+                self.pose_glyphs[glyph] = pose_glyph(
+                    index, color=hud_theme.ink(self.theme, (78, 113, 103))
+                )
+            self.screen.blit(self.pose_glyphs[glyph], (x + 145, y - 2))
             self.text(gesture, x + 177, y + 3, 12, self.quiet)
             self.text(str(COSTS[spell]), x + 330, y + 3, 13, self.dark)
-        pygame.draw.line(self.screen, (221, 216, 198), (x, 685), (1258, 685))
+        pygame.draw.line(
+            self.screen, hud_theme.edge(self.theme, (221, 216, 198)), (x, 685), (1258, 685)
+        )
         self.text(
             "Move hand to steer. Lower hands to stop casting.", x, 697, 11, self.quiet
         )
@@ -1437,8 +1467,7 @@ class GameView:
             )
             self.buttons["cast_" + spell] = rect
             hover = rect.collidepoint(pygame.mouse.get_pos())
-            fill = (255, 250, 232) if ready else (221, 226, 211)
-            border = (222, 172, 77) if ready and hover else (202, 213, 195)
+            fill, border = hud_theme.card(self.theme, ready, hover)
             self.panel(rect, fill, border, 12)
             self.screen.blit(self.icons[spell], (rect.x + 8, rect.y + 9))
             self.text(spell, rect.x + 49, rect.y + 11, 13, self.dark)
@@ -1454,7 +1483,7 @@ class GameView:
             self.text(feedback, rect.x + 49, rect.y + 34, 11, self.quiet)
             pygame.draw.rect(
                 self.screen,
-                (229, 232, 218),
+                hud_theme.surface(self.theme, (229, 232, 218)),
                 (rect.x + 8, rect.y + 51, 19, 13),
                 border_radius=3,
             )
@@ -1462,7 +1491,7 @@ class GameView:
             if remaining > 0:
                 pygame.draw.rect(
                     self.screen,
-                    (152, 181, 166),
+                    hud_theme.surface(self.theme, (152, 181, 166)),
                     (rect.x + 38, rect.y + 56, 108, 4),
                     border_radius=2,
                 )
@@ -1556,6 +1585,8 @@ class GameView:
     def draw(self, game, snapshot, fps, no_camera, muted):
         self.buttons.clear()
         self.screen.blit(self.background, (0, 0))
+        if self.theme == "night":
+            self.screen.fill(hud_theme.NIGHT_SIDEBAR, (ARENA_WIDTH, 0, WIDTH - ARENA_WIDTH, HEIGHT))
         self.draw_arena(game)
         self.panel((18, 18, 834, 65), (25, 67, 64), (83, 122, 99), 16)
         self.text("Arcane Arena", 35, 31, 24, (255, 242, 195), title=True)
@@ -1598,14 +1629,13 @@ class GameView:
                 (255, 238, 202),
                 True,
             )
-            pygame.draw.rect(
-                self.screen, (104, 79, 121), (248, 170, 374, 6), border_radius=3
-            )
-            pygame.draw.rect(
-                self.screen,
+            self.bar(
+                "GUARDIAN",
+                game.boss.hp,
+                game.boss.max_hp,
+                (248, 170, 374, 6),
                 (232, 164, 220),
-                (248, 170, max(1, int(374 * game.boss.hp / game.boss.max_hp)), 6),
-                border_radius=3,
+                (104, 79, 121),
             )
         elif game.state == "playing" and math.isfinite(game.next_boss_at):
             self.text(

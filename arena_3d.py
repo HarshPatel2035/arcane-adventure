@@ -10,8 +10,22 @@ import math
 from pathlib import Path
 import pygame
 
+from arena_effects import ArenaEffects
 from urban_actors import draw_guardian, draw_hostile, draw_mage
 from urban_scene import UrbanRooftopScene
+
+POPUP_SECONDS = 0.9  # matches SpellGame.add_combat_popup
+POPUP_STACK_LIMIT = 6
+
+
+def stack_popup(box, placed):
+    """Move a popup up until it clears the ones already drawn this frame; records it."""
+    for _ in range(POPUP_STACK_LIMIT):
+        if box.collidelist(placed) < 0:
+            break
+        box.y -= box.height - 4
+    placed.append(box)
+    return box
 
 
 class Arena3DRenderer:
@@ -20,6 +34,10 @@ class Arena3DRenderer:
         self.rect = pygame.Rect(0, 86, 870, 514)
         self.faces = []
         self.font = pygame.font.SysFont("Arial", 12, bold=True)
+        self.popup_fonts = (
+            pygame.font.SysFont("Arial", 17, bold=True),
+            pygame.font.SysFont("Arial", 23, bold=True),
+        )
         self.last_face_count = 0
         self.reduced_effects = False
         self._camera_offset = (0, 0)
@@ -31,14 +49,20 @@ class Arena3DRenderer:
         self.hero_image = pygame.image.load(str(hero_path)) if hero_path.is_file() else None
         self.hero_sizes = {}
         self._staff_tip = None
+        self.fx = ArenaEffects(self)
 
     @staticmethod
     def world(position, height=0):
         return ((float(position[0]) - 435) / 80, (600 - float(position[1])) / 85, height)
 
+    @staticmethod
+    def depth_scale(z):
+        """Screen pixels per world unit at depth z (larger when closer to the camera)."""
+        return 78 / max(0.7, 1 + z / 8)
+
     def project(self, point):
         x, z, height = point
-        scale = 78 / max(0.7, 1 + z / 8)
+        scale = self.depth_scale(z)
         return (
             self.rect.centerx + x * scale + self._camera_offset[0],
             self.rect.bottom - 18 - z * scale * 0.95 - height * scale + self._camera_offset[1],
@@ -203,45 +227,15 @@ class Arena3DRenderer:
         old_clip = self.screen.get_clip()
         self.screen.set_clip(self.rect.clip(old_clip))
         self.faces = []
-        animation = 0 if self.reduced_effects else game.elapsed
-        shake = 0 if self.reduced_effects else min(3, game.damage_flash * 9)
+        rich = not self.reduced_effects
+        animation = game.elapsed if rich else 0
+        shake = min(3, game.damage_flash * 9) if rich else 0
         self._camera_offset = (math.sin(animation * 83) * shake, math.cos(animation * 71) * shake)
         try:
             self.scene.draw(self, getattr(game, "stage", 0))
-            if getattr(game, "stage", -1) == 2 and getattr(game, "mode", "") == "adventure":
-                self.tree(self.world((435, 440)), 1.15)
-            for obj in getattr(game, "objects", []):
-                p = self.world(
-                    obj.position, 0.4 if obj is getattr(game, "held_object", None) else 0.04
-                )
-                if obj.kind == "rock":
-                    self.prism(p, 0.27, 0.30, (125, 161, 163), 5, 0.16)
-                elif obj.kind == "seed":
-                    self.crystal(p, 0.23, 0.48, (255, 168, 75))
-                else:
-                    self.crystal(p, 0.18, 0.60, (102, 236, 211))
-            for enemy in game.enemies:
-                draw_hostile(self, enemy, game)
-            boss = getattr(game, "boss", None)
-            if boss:
-                draw_guardian(self, boss, game)
-            hero = self.prepare_hero(game)
-            # A floating faceted familiar follows the wizard in world space.
-            px, pz, _ = self.world(game.player)
-            pet_color = {
-                "owl": (242, 216, 159),
-                "dragon": (248, 157, 87),
-                "spirit": (151, 240, 223),
-            }.get(getattr(game, "companion", "owl"), (242, 216, 159))
-            self.crystal(
-                (px + 0.70, pz, 0.55 + math.sin(animation * 3) * 0.07), 0.18, 0.35, pet_color
-            )
-            for shot in game.projectiles:
-                self.crystal(self.world(shot.position, 0.32), 0.10, 0.22, (255, 190, 82))
-            for orb in getattr(game, "hostile_orbs", []):
-                self.crystal(self.world(orb.position, 0.32), 0.11, 0.23, (255, 128, 183))
-            for drop in getattr(game, "mana_drops", []):
-                self.crystal(self.world(drop.position, 0.12), 0.07, 0.15, (151, 247, 224))
+            if rich:
+                self.fx.draw_ground_light(game)
+            hero = self._build_meshes(game, animation, with_shots=not rich)
             self.faces.sort(key=lambda face: face[0], reverse=True)
             for depth, points, color in self.faces:
                 if hero is not None and depth <= hero[0]:
@@ -251,127 +245,180 @@ class Arena3DRenderer:
             if hero is not None:
                 self.screen.blit(hero[1], hero[2])
             self.last_face_count = len(self.faces)
-            if not self.reduced_effects:
-                if self._staff_tip:
-                    self.glow(self.project(self._staff_tip), (103, 250, 220), 24)
-                for shot in game.projectiles[-64:]:
-                    point = self.project(self.world(shot.position, 0.32))
-                    self.glow(point, (255, 184, 73), 20)
-                    if shot.velocity.length_squared():
-                        tail = shot.position - shot.velocity.normalize() * 27
-                        pygame.draw.line(
-                            self.screen,
-                            (255, 182, 83),
-                            self.project(self.world(tail, 0.32)),
-                            point,
-                            3,
-                        )
-                for orb in getattr(game, "hostile_orbs", [])[-96:]:
-                    self.glow(self.project(self.world(orb.position, 0.32)), (255, 121, 180), 16)
-            # Magical overlays stay legible over the solid meshes.
-            for portal in getattr(game, "portals", []):
-                p = self.world(portal.position, 0.55)
-                color = (126, 240, 174) if portal.progress >= 1 else (216, 169, 255)
-                self.ring(p, 0.48, color, 3, True)
-                if portal.progress:
-                    center = self.project((p[0], p[1], 0.05))
-                    pygame.draw.line(
-                        self.screen,
-                        color,
-                        (center[0] - 20, center[1]),
-                        (center[0] - 20 + 40 * portal.progress, center[1]),
-                        4,
-                    )
-            for source in list(game.enemies) + ([boss] if boss else []):
-                if source.charge > 0 and source.aim is not None:
-                    start = self.project(self.world(source.position, 0.25))
-                    end = self.project(self.world(source.position + source.aim * 420, 0.25))
-                    pygame.draw.line(self.screen, (255, 215, 132), start, end, 2)
-            for points, life in game.bolts:
-                if len(points) > 1:
-                    pygame.draw.lines(
-                        self.screen,
-                        (255, 243, 172),
-                        False,
-                        [self.project(self.world(p, 0.35)) for p in points],
-                        3,
-                    )
-            for particle in game.particles[-(120 if self.reduced_effects else 300) :]:
-                if particle.life > 0:
-                    pygame.draw.circle(
-                        self.screen,
-                        particle.color,
-                        self.project(self.world(particle.position, 0.25)),
-                        max(1, int(particle.size * particle.life / particle.total_life)),
-                    )
-            if game.elapsed < game.shield_until:
-                color = (
-                    (255, 228, 142)
-                    if game.elapsed < getattr(game, "perfect_until", 0)
-                    else (150, 244, 244)
-                )
-                self.ring(self.world(game.player, 0.7), 0.77, color, 2, True)
-                self.ring(self.world(game.player, 0.04), 0.65, color, 2)
-            for pos, until in getattr(game, "runes", []):
-                self.ring(self.world(pos, 0.03), 0.85, (140, 250, 222), 3)
-            for pos, radius, life, color in game.rings:
-                self.ring(self.world(pos, 0.04), min(8, radius / 85), color, 2)
-            safe = getattr(game, "safe_x", None)
-            if safe is not None:
-                corners = [
-                    self.project(self.world(p, 0.04))
-                    for p in (
-                        (safe - 80, 450),
-                        (safe + 80, 450),
-                        (safe + 80, 600),
-                        (safe - 80, 600),
-                    )
-                ]
-                pygame.draw.polygon(self.screen, (135, 255, 171), corners, 4)
-                label = self.font.render("SAFE", True, (214, 255, 214))
-                self.screen.blit(label, self.project(self.world((safe - 20, 530), 0.05)))
-            if getattr(game, "cursor_live", False) and getattr(game, "cursor", None) is not None:
-                p = self.project(self.world(game.cursor, 0.06))
-                pygame.draw.circle(self.screen, (248, 244, 195), p, 9, 2)
-            for position, caption, life, color in getattr(game, "combat_popups", []):
-                label = self.font.render(caption, True, color)
-                center = self.project(self.world(position, 0.6))
-                self.screen.blit(label, label.get_rect(center=center))
-            if getattr(game, "stage", -1) == 2 and getattr(game, "mode", "") == "adventure":
-                label = self.font.render(
-                    f"HEART TREE  {game.tree_health} HP", True, (245, 255, 221)
-                )
-                self.screen.blit(
-                    label, label.get_rect(center=self.project(self.world((435, 440), 2.5)))
-                )
-            for portal in getattr(game, "portals", []):
-                label = self.font.render(
-                    "SEALED" if portal.progress >= 1 else "FIST TO SEAL", True, (245, 235, 255)
-                )
-                self.screen.blit(
-                    label, label.get_rect(center=self.project(self.world(portal.position, 1.2)))
-                )
-            if boss and getattr(game, "boss_phase", "") in ("crystal", "mirror"):
-                if game.elapsed >= getattr(game, "boss_exposed_until", 0):
-                    self.ring(
-                        self.world(boss.position, 0.9),
-                        1.0,
-                        (196, 164, 255) if game.boss_phase == "crystal" else (143, 240, 249),
-                        2,
-                        True,
-                    )
-                else:
-                    label = self.font.render("STUNNED - ATTACK", True, (255, 240, 166))
-                    self.screen.blit(
-                        label, label.get_rect(center=self.project(self.world(boss.position, 2.3)))
-                    )
+            if rich:
+                self.fx.draw(game)
+            else:
+                self._draw_plain_effects(game)
+            self._draw_cues(game)
             if game.flash or game.damage_flash:
                 overlay = pygame.Surface(self.rect.size, pygame.SRCALPHA)
                 overlay.fill(
-                    (255, 229, 249, min(130, int(game.flash * 200)))
+                    (255, 229, 249, min(110 if rich else 130, int(game.flash * 200)))
                     if game.flash
                     else (255, 91, 91, min(90, int(game.damage_flash * 180)))
                 )
                 self.screen.blit(overlay, self.rect)
+            if rich:
+                self.fx.draw_atmosphere(game)
         finally:
             self.screen.set_clip(old_clip)
+
+    def _build_meshes(self, game, animation, with_shots):
+        """Queue every solid face for the depth sort; returns the hero artwork placement."""
+        if getattr(game, "stage", -1) == 2 and getattr(game, "mode", "") == "adventure":
+            self.tree(self.world((435, 440)), 1.15)
+        for obj in getattr(game, "objects", []):
+            p = self.world(obj.position, 0.4 if obj is getattr(game, "held_object", None) else 0.04)
+            if obj.kind == "rock":
+                self.prism(p, 0.27, 0.30, (125, 161, 163), 5, 0.16)
+            elif obj.kind == "seed":
+                self.crystal(p, 0.23, 0.48, (255, 168, 75))
+            else:
+                self.crystal(p, 0.18, 0.60, (102, 236, 211))
+        for enemy in game.enemies:
+            draw_hostile(self, enemy, game)
+        boss = getattr(game, "boss", None)
+        if boss:
+            draw_guardian(self, boss, game)
+        hero = self.prepare_hero(game)
+        # A floating faceted familiar follows the wizard in world space.
+        px, pz, _ = self.world(game.player)
+        pet_color = {
+            "owl": (242, 216, 159),
+            "dragon": (248, 157, 87),
+            "spirit": (151, 240, 223),
+        }.get(getattr(game, "companion", "owl"), (242, 216, 159))
+        self.crystal((px + 0.70, pz, 0.55 + math.sin(animation * 3) * 0.07), 0.18, 0.35, pet_color)
+        if with_shots:  # rich effects draw shots as light instead of solid gems
+            for shot in game.projectiles:
+                self.crystal(self.world(shot.position, 0.32), 0.10, 0.22, (255, 190, 82))
+            for orb in getattr(game, "hostile_orbs", []):
+                self.crystal(self.world(orb.position, 0.32), 0.11, 0.23, (255, 128, 183))
+        for drop in getattr(game, "mana_drops", []):
+            self.crystal(self.world(drop.position, 0.12), 0.07, 0.15, (151, 247, 224))
+        return hero
+
+    def _draw_plain_effects(self, game):
+        """Reduced effects: every gameplay cue as simple, steady shapes."""
+        boss = getattr(game, "boss", None)
+        for portal in getattr(game, "portals", []):
+            p = self.world(portal.position, 0.55)
+            color = (126, 240, 174) if portal.progress >= 1 else (216, 169, 255)
+            self.ring(p, 0.48, color, 3, True)
+            if portal.progress:
+                center = self.project((p[0], p[1], 0.05))
+                pygame.draw.line(
+                    self.screen,
+                    color,
+                    (center[0] - 20, center[1]),
+                    (center[0] - 20 + 40 * portal.progress, center[1]),
+                    4,
+                )
+        for source in list(game.enemies) + ([boss] if boss else []):
+            if source.charge > 0 and source.aim is not None:
+                start = self.project(self.world(source.position, 0.25))
+                end = self.project(self.world(source.position + source.aim * 420, 0.25))
+                pygame.draw.line(self.screen, (255, 215, 132), start, end, 2)
+        for points, life in game.bolts:
+            if len(points) > 1:
+                pygame.draw.lines(
+                    self.screen,
+                    (255, 243, 172),
+                    False,
+                    [self.project(self.world(p, 0.35)) for p in points],
+                    3,
+                )
+        for particle in game.particles[-120:]:
+            if particle.life > 0:
+                pygame.draw.circle(
+                    self.screen,
+                    particle.color,
+                    self.project(self.world(particle.position, 0.25)),
+                    max(1, int(particle.size * particle.life / particle.total_life)),
+                )
+        if game.elapsed < game.shield_until:
+            color = (
+                (255, 228, 142)
+                if game.elapsed < getattr(game, "perfect_until", 0)
+                else (150, 244, 244)
+            )
+            self.ring(self.world(game.player, 0.7), 0.77, color, 2, True)
+            self.ring(self.world(game.player, 0.04), 0.65, color, 2)
+        for pos, until in getattr(game, "runes", []):
+            self.ring(self.world(pos, 0.03), 0.85, (140, 250, 222), 3)
+        for pos, radius, life, color in game.rings:
+            self.ring(self.world(pos, 0.04), min(8, radius / 85), color, 2)
+        if (
+            boss
+            and getattr(game, "boss_phase", "") in ("crystal", "mirror")
+            and game.elapsed >= getattr(game, "boss_exposed_until", 0)
+        ):
+            self.ring(
+                self.world(boss.position, 0.9),
+                1.0,
+                (196, 164, 255) if game.boss_phase == "crystal" else (143, 240, 249),
+                2,
+                True,
+            )
+
+    def _label(self, text, center, color, font=None):
+        """Small caption with a dark outline so it reads over any part of the scene."""
+        font = font or self.font
+        label = font.render(text, True, color)
+        outline = font.render(text, True, (14, 18, 26))
+        rect = label.get_rect(center=(round(center[0]), round(center[1])))
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
+            self.screen.blit(outline, rect.move(dx, dy))
+        self.screen.blit(label, rect)
+        return label, outline, rect
+
+    def _draw_cues(self, game):
+        """Objective markers and readouts that must stay visible in both effect modes."""
+        boss = getattr(game, "boss", None)
+        safe = getattr(game, "safe_x", None)
+        if safe is not None:
+            corners = [
+                self.project(self.world(p, 0.04))
+                for p in ((safe - 80, 450), (safe + 80, 450), (safe + 80, 600), (safe - 80, 600))
+            ]
+            pygame.draw.polygon(self.screen, (135, 255, 171), corners, 4)
+            self._label("SAFE", self.project(self.world((safe, 530), 0.05)), (214, 255, 214))
+        if getattr(game, "cursor_live", False) and getattr(game, "cursor", None) is not None:
+            p = self.project(self.world(game.cursor, 0.06))
+            pygame.draw.circle(self.screen, (248, 244, 195), p, 9, 2)
+        placed = []
+        for position, caption, life, color in getattr(game, "combat_popups", []):
+            fresh = life > POPUP_SECONDS - 0.12  # a new popup lands large, then settles
+            center = self.project(self.world(position, 0.6))
+            box = pygame.Rect((0, 0), self.popup_fonts[fresh].size(caption))
+            box.center = (round(center[0]), round(center[1]))
+            center = stack_popup(box, placed).center  # simultaneous rewards stay readable
+            opacity = min(255, int(life * 600))
+            if opacity >= 255:
+                self._label(caption, center, color, self.popup_fonts[fresh])
+            else:
+                label = self.popup_fonts[fresh].render(caption, True, color)
+                label.set_alpha(opacity)
+                self.screen.blit(label, label.get_rect(center=center))
+        if getattr(game, "stage", -1) == 2 and getattr(game, "mode", "") == "adventure":
+            self._label(
+                f"HEART TREE  {game.tree_health} HP",
+                self.project(self.world((435, 440), 2.5)),
+                (245, 255, 221),
+            )
+        for portal in getattr(game, "portals", []):
+            self._label(
+                "SEALED" if portal.progress >= 1 else "FIST TO SEAL",
+                self.project(self.world(portal.position, 1.2)),
+                (245, 235, 255),
+            )
+        if (
+            boss
+            and getattr(game, "boss_phase", "") in ("crystal", "mirror")
+            and game.elapsed < getattr(game, "boss_exposed_until", 0)
+        ):
+            self._label(
+                "STUNNED - ATTACK",
+                self.project(self.world(boss.position, 2.3)),
+                (255, 240, 166),
+            )

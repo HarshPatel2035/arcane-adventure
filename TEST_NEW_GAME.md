@@ -85,3 +85,11 @@ Run `.venv/bin/python tools/check_game.py` for the automated validation command.
 - Complete each run challenge and check the one-time +25 score/+10 mana reward.
   Continue playing to ensure it is not awarded twice; restart to reset the goals.
 - Compare live webcam responsiveness in rich and reduced-effects modes.
+
+## Graphics upgrade checks
+
+- Press F: fullscreen should keep the picture proportions; mouse clicks must still hit the
+  buttons. Press F again to return, and try dragging a window corner.
+- With the webcam on, cast every spell: frame rate (bottom left) should stay near 30.
+- Check that shots, warning lines and the green safe lane are easy to read during busy fights.
+- Drop to 30 health or less: the arena edges and health bar should pulse.

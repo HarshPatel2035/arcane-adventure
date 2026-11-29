@@ -1,6 +1,6 @@
 # Arcane Adventure — The Enchanted Grove
 
-![Keyboard-mode gameplay demo](docs/demo.gif)
+![Keyboard-mode gameplay demo, 3D rooftop view](docs/demo.gif)
 
 A local webcam-controlled spellcasting adventure. The existing trained five-gesture
 model controls spells; mirrored palm position controls movement and interactive props.
@@ -246,3 +246,14 @@ Rewards from a winning attack are settled before the victory screen.
 
 The existing `tools/check_game.py` command also runs challenge and visual-quality
 checks. No global hooks or editor settings were installed or changed.
+
+## Graphics
+
+The 3D rooftop view draws spells as light with bloom: fire trails, forked lightning, a
+shield dome, shockwaves, swirling portals, glowing eyes, hit flashes, guardian auras,
+sunlight, dust and a low-health warning. It uses a dark HUD with sliding health and mana
+bars. Resize the window freely, or press **F** (or F11) for fullscreen. F3 switches to the
+illustrated view and F4 reduces effects.
+
+`./.venv/bin/python tools/render_gallery.py` renders fixed scenes to `reports/gallery/`
+with draw times, for checking visual changes without a camera.
