@@ -5,6 +5,7 @@
  */
 import * as THREE from './vendor/three.module.js';
 import { createWorld } from './world.js';
+import { createPost } from './post.js';
 import { createCompanion, createEnemy, createMage } from './actors.js';
 
 const PX_PER_M = 48;          // simulation pixels per metre
@@ -22,28 +23,28 @@ const rgb = c => new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255);
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));  // the 3D scene; the HTML HUD stays Retina-sharp
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.15;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const HORIZON = new THREE.Color(0xe6dcc6);
-scene.fog = new THREE.Fog(HORIZON, 30, 110);
+const HORIZON = new THREE.Color(0xc8dced);
+scene.fog = new THREE.Fog(HORIZON, 40, 175);
 const camera = new THREE.PerspectiveCamera(52, 1, 0.1, 400);
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(300, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x4f86d8) }, horizon: { value: HORIZON },
+    uniforms: { top: { value: new THREE.Color(0x1f5fd0) }, horizon: { value: HORIZON },
       sun: { value: new THREE.Vector3(-0.5, 0.35, -0.8).normalize() } },
     vertexShader: 'varying vec3 dir; void main(){ dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; varying vec3 dir;
       void main(){ float h = clamp(dir.y, 0., 1.);
-        vec3 c = mix(horizon, top, pow(h, .55));
+        vec3 c = mix(horizon, top, pow(h, .38));
         float glow = pow(max(dot(dir, sun), 0.), 24.);
         c += vec3(1., .82, .55) * glow * .55 + vec3(1., .9, .7) * pow(max(dot(dir, sun), 0.), 600.);
         gl_FragColor = vec4(c, 1.);
@@ -53,9 +54,9 @@ const sky = new THREE.Mesh(
   }));
 scene.add(sky);
 
-scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4f6b35, 1.25));
-const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
-sun.position.set(-16, 22, -12);
+scene.add(new THREE.HemisphereLight(0xbfd9ff, 0x5c7a34, 1.35));
+const sun = new THREE.DirectionalLight(0xffe4b5, 3.2);
+sun.position.set(-18, 20, -12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
@@ -328,9 +329,9 @@ function updateScene(s, now) {
   const t = s.elapsed;
   const player = world(s.player);
   // Third-person camera that leans with the wizard.
-  const desired = new THREE.Vector3(player.x * 0.55, 4.4, player.z + 7.2);
+  const desired = new THREE.Vector3(player.x * 0.75 + 0.9, 2.9, player.z + 5.8);  // low, over the shoulder
   camera.position.lerp(desired, 0.12);
-  camera.lookAt(player.x * 0.65, 0.9, player.z - 6.5);
+  camera.lookAt(player.x * 0.75 + 0.3, 1.55, player.z - 8);
 
   const moving = Math.abs(mage.position.x - player.x) > 0.004;
   mage.position.copy(player);
@@ -678,8 +679,11 @@ async function poll() {
 }
 poll();
 
+const post = createPost(renderer, scene, camera);
+post.focus = 9;
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  post.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -692,6 +696,6 @@ renderer.setAnimationLoop(now => {
     updateScene(state, now);
     updateHud(state);
   }
-  renderer.render(scene, camera);
+  post.render();
 });
 window.__meadow = { scene, renderer, camera, get state() { return state; }, receivedAt: () => receivedAt };
