@@ -257,3 +257,19 @@ illustrated view and F4 reduces effects.
 
 `./.venv/bin/python tools/render_gallery.py` renders fixed scenes to `reports/gallery/`
 with draw times, for checking visual changes without a camera.
+
+## Enchanted Meadow (browser 3D, default)
+
+`./.venv/bin/python arcane_adventure.py` now opens the game in your web browser as a
+real 3D world drawn by the graphics card with three.js (bundled in `meadow_web/vendor`,
+MIT license): a meadow with swaying grass and flowers, trees, soft shadows, sky and fog,
+glowing spells with light that falls on the grass, and a third-person camera.
+
+The game rules, gesture model and webcam still run in Python (`meadow_game.py`), which
+serves the game state to the page over a local-only connection (127.0.0.1). Closing the
+browser tab does not stop the game; press Ctrl+C in the terminal.
+
+- Keys: A/D or arrows move, 1-5 spells, Space start, P pause, O motion spells, M mute,
+  F fullscreen. Hand gestures work as before.
+- `--no-browser` prints the address instead of opening it.
+- `--graphics rooftop` or `--graphics 2d` start the older Pygame views.

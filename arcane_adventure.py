@@ -1689,6 +1689,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--no-camera", action="store_true")
+    parser.add_argument("--no-browser", action="store_true", help="Print the local meadow URL without opening it")
     parser.add_argument("--mute", action="store_true")
     parser.add_argument("--seed", type=int)
     parser.add_argument(
@@ -1698,9 +1699,9 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--graphics",
-        choices=("3d", "2d"),
+        choices=("3d", "rooftop", "2d"),
         default="3d",
-        help="Arena presentation; F3 switches views during play",
+        help="3d: browser meadow; rooftop: legacy software 3D; 2d: classic arena",
     )
     parser.add_argument("--mode", choices=("adventure", "endless"), default="adventure")
     parser.add_argument("--companion", choices=("owl", "dragon", "spirit"), default="owl")
@@ -1729,7 +1730,13 @@ def parse_args(argv=None):
 def main():
     args = parse_args()
     try:
-        run_adventure(args)
+        if args.graphics == "3d":
+            from meadow_game import run_meadow
+            run_meadow(args)
+        else:
+            if args.graphics == "rooftop":
+                args.graphics = "3d"
+            run_adventure(args)
     except KeyboardInterrupt:
         print("\nGame stopped.")
     except Exception as exc:
